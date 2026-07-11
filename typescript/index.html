@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cosmos — Astronomy Picture of the Day</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Keyboard users tab into this FIRST — it lets them jump past the nav
+       straight to the content. Invisible until focused. -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- ============ NAVBAR ============ -->
+  <nav class="navbar" aria-label="Main navigation">
+    <a href="#/" class="brand">🌌 Cosmos</a>
+
+    <div class="nav-links">
+      <a href="#/" class="nav-link" data-route="home">Home</a>
+      <a href="#/gallery" class="nav-link" data-route="gallery">Gallery</a>
+      <a href="#/collection" class="nav-link" data-route="collection">
+        Collection <span id="fav-count" class="count">0</span>
+      </a>
+      <a href="#/settings" class="nav-link" data-route="settings">Settings</a>
+      <a href="#/contact" class="nav-link" data-route="contact">Contact</a>
+    </div>
+
+    <button id="theme-toggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">🌙</button>
+  </nav>
+
+  <main id="main-content" tabindex="-1">
+
+    <!-- ============ HOME / LANDING ============ -->
+    <section id="home-view" aria-label="Home">
+      <div class="hero">
+        <div class="hero-text">
+          <h1>Explore the universe,<br>one day at a time</h1>
+          <p class="hero-sub">
+            Every day NASA publishes a photograph of our universe, with a short
+            explanation written by a professional astronomer. Browse them, save
+            your favourites, and build your own collection.
+          </p>
+          <div class="hero-actions">
+            <a href="#/gallery" class="btn btn-primary btn-lg">Browse the gallery</a>
+            <a href="#/collection" class="btn btn-ghost btn-lg">My collection</a>
+          </div>
+          <p class="hero-credit">
+            Powered by NASA's Astronomy Picture of the Day ·
+            <a href="#/register" class="text-link">Create an account</a><br>
+            Press <kbd>?</kbd> for keyboard shortcuts
+          </p>
+        </div>
+
+        <div class="hero-feature" id="hero-feature">
+          <div class="hero-skeleton"></div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-value" id="stat-pictures">—</span>
+          <span class="stat-label">pictures loaded</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-saved">—</span>
+          <span class="stat-label">in your collection</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-rated">—</span>
+          <span class="stat-label">rated by you</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ GALLERY ============ -->
+    <section id="gallery-view" class="hidden" aria-label="Picture gallery">
+      <div class="view-head">
+        <h2>Gallery</h2>
+        <p class="muted">Recent Astronomy Pictures of the Day</p>
+      </div>
+
+      <div class="controls">
+        <input type="search" id="search" placeholder="Search by title…" autocomplete="off" aria-label="Search pictures">
+        <select id="range" aria-label="Date range">
+          <option value="7">Last 7 days</option>
+          <option value="14" selected>Last 14 days</option>
+          <option value="30">Last 30 days</option>
+        </select>
+      </div>
+
+      <div id="gallery" class="grid"></div>
+    </section>
+
+    <!-- ============ COLLECTION ============ -->
+    <section id="collection-view" class="hidden" aria-label="My collection">
+      <div class="view-head">
+        <h2>My Collection</h2>
+        <p class="muted">Pictures you've saved, with your ratings and notes</p>
+      </div>
+
+      <div class="controls">
+        <input type="search" id="collection-search" placeholder="Search your collection…" autocomplete="off" aria-label="Search collection">
+        <select id="page-size" aria-label="Rows per page">
+          <option value="5">5 per page</option>
+          <option value="10" selected>10 per page</option>
+          <option value="25">25 per page</option>
+        </select>
+      </div>
+
+      <div id="collection-empty" class="empty-state hidden">
+        <p>Your collection is empty.</p>
+        <p class="muted">Tap ♡ on a picture in the gallery to save it here.</p>
+        <a href="#/gallery" class="btn btn-primary hero-cta-inline">Browse the gallery</a>
+      </div>
+
+      <div id="collection-table-wrap" class="table-wrap">
+        <table id="collection-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th><button class="sort-btn" data-sort="title">Title <span class="arrow"></span></button></th>
+              <th><button class="sort-btn" data-sort="date">Date <span class="arrow"></span></button></th>
+              <th><button class="sort-btn" data-sort="rating">Rating <span class="arrow"></span></button></th>
+              <th>Notes</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="collection-body"></tbody>
+        </table>
+      </div>
+
+      <div id="pagination" class="pagination"></div>
+    </section>
+
+    <!-- ============ DETAIL ============ -->
+    <section id="detail-view" class="hidden" aria-label="Picture detail">
+      <button id="back-button" class="back-btn">← Back</button>
+      <div id="detail"></div>
+    </section>
+
+
+    <!-- ============ SETTINGS ============ -->
+    <section id="settings-view" class="hidden" aria-label="Settings">
+      <div class="view-head">
+        <h2>Settings</h2>
+        <p class="muted">These actually change how the app behaves — and they persist.</p>
+      </div>
+
+      <form id="settings-form" class="form-card" novalidate>
+        <span id="settings-dirty" class="dirty-badge hidden">Unsaved changes</span>
+
+        <fieldset>
+          <legend>Profile</legend>
+
+          <div class="field">
+            <label for="displayName">Display name <span class="required">*</span></label>
+            <input type="text" id="displayName" name="displayName" maxlength="40" autocomplete="name">
+            <p class="error" data-error-for="displayName"></p>
+          </div>
+
+          <div class="field">
+            <label for="settings-email">Email <span class="muted">(optional)</span></label>
+            <input type="email" id="settings-email" name="email" autocomplete="email" placeholder="you@example.com">
+            <p class="hint">Only stored in your browser.</p>
+            <p class="error" data-error-for="email"></p>
+          </div>
+
+          <div class="field">
+            <label for="avatarUrl">Avatar URL <span class="muted">(optional)</span></label>
+            <input type="url" id="avatarUrl" name="avatarUrl" placeholder="https://…">
+            <div id="avatar-preview" class="avatar-preview"><span class="muted">No avatar</span></div>
+            <p class="error" data-error-for="avatarUrl"></p>
+          </div>
+
+          <div class="field">
+            <label for="bio">Bio <span class="muted">(optional)</span></label>
+            <textarea id="bio" name="bio" rows="3" maxlength="160" placeholder="A short bio…"></textarea>
+            <p class="error" data-error-for="bio"></p>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Preferences</legend>
+
+          <div class="field">
+            <label for="theme">Theme</label>
+            <select id="theme" name="theme">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="defaultDays">Default date range</label>
+            <select id="defaultDays" name="defaultDays">
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="defaultPageSize">Rows per page in the collection</label>
+            <select id="defaultPageSize" name="defaultPageSize">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="25">25</option>
+            </select>
+          </div>
+
+          <div class="field checkbox-field">
+            <label class="checkbox">
+              <input type="checkbox" id="confirmBeforeRemove" name="confirmBeforeRemove">
+              <span>Ask before removing from my collection</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="button" id="settings-reset" class="btn btn-ghost">Reset to defaults</button>
+          <button type="submit" class="btn btn-primary">Save settings</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============ CONTACT ============ -->
+    <section id="contact-view" class="hidden" aria-label="Contact">
+      <div class="view-head">
+        <h2>Contact</h2>
+        <p class="muted">Questions, bugs, or just want to say hello?</p>
+      </div>
+
+      <div class="notice">
+        <strong>Note:</strong> this app has no backend. The submit is
+        <em>simulated</em> — but the validation, loading and error handling are
+        exactly what you would write for a real endpoint.
+      </div>
+
+      <form id="contact-form" class="form-card" novalidate>
+        <div class="field">
+          <label for="contact-name">Name <span class="required">*</span></label>
+          <input type="text" id="contact-name" name="name" maxlength="60" autocomplete="name">
+          <p class="error" data-error-for="name"></p>
+        </div>
+
+        <div class="field">
+          <label for="contact-email">Email <span class="required">*</span></label>
+          <input type="email" id="contact-email" name="email" autocomplete="email" placeholder="you@example.com">
+          <p class="error" data-error-for="email"></p>
+        </div>
+
+        <div class="field">
+          <label for="contact-subject">Subject <span class="required">*</span></label>
+          <select id="contact-subject" name="subject">
+            <option value="">Choose a subject…</option>
+            <option value="question">Question</option>
+            <option value="bug">Bug report</option>
+            <option value="feedback">Feedback</option>
+            <option value="other">Other</option>
+          </select>
+          <p class="error" data-error-for="subject"></p>
+        </div>
+
+        <div class="field">
+          <label for="contact-message">Message <span class="required">*</span></label>
+          <textarea id="contact-message" name="message" rows="6" maxlength="1000"
+                    placeholder="Tell us what's on your mind…"></textarea>
+          <p class="hint">
+            <span id="message-hint">Minimum 20 characters.</span>
+            <span class="counter"><span id="message-count">0</span>/1000</span>
+          </p>
+          <p class="error" data-error-for="message"></p>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="contact-submit" class="btn btn-primary">Send message</button>
+        </div>
+      </form>
+
+      <div id="contact-success" class="success-panel hidden">
+        <h3>✓ Message sent</h3>
+        <p class="muted">Thanks — we'll get back to you soon. (Not really: there's no server.)</p>
+        <button type="button" id="contact-again" class="btn btn-ghost">Send another</button>
+      </div>
+    </section>
+
+    <!-- ============ REGISTER (demo) ============ -->
+    <section id="register-view" class="hidden" aria-label="Create an account">
+      <div class="view-head">
+        <h2>Create an account</h2>
+        <p class="muted">A demo of the trickiest form patterns.</p>
+      </div>
+
+      <div class="notice">
+        <strong>Demo only:</strong> there is no server and no account is created.
+        Your password is never stored anywhere — passwords belong on a server,
+        hashed, never in the browser.
+      </div>
+
+      <form id="register-form" class="form-card" novalidate>
+        <div class="field">
+          <label for="username">Username <span class="required">*</span></label>
+          <input type="text" id="username" name="username" maxlength="20" autocomplete="username"
+                 placeholder="stargazer_42">
+          <p class="hint">3–20 characters. Letters, numbers and underscores. Try "admin" to see a taken name.</p>
+          <p class="error" data-error-for="username"></p>
+        </div>
+
+        <div class="field">
+          <label for="register-email">Email <span class="required">*</span></label>
+          <input type="email" id="register-email" name="email" autocomplete="email" placeholder="you@example.com">
+          <p class="error" data-error-for="email"></p>
+        </div>
+
+        <div class="field">
+          <label for="password">Password <span class="required">*</span></label>
+          <div class="input-with-button">
+            <input type="password" id="password" name="password" autocomplete="new-password">
+            <button type="button" class="toggle-password" data-for="password" aria-label="Show password">👁</button>
+          </div>
+
+          <div class="meter">
+            <div class="meter-track"><div id="meter-fill" class="meter-fill" data-score="0"></div></div>
+            <span id="meter-label" class="meter-label"></span>
+          </div>
+          <ul id="password-requirements" class="requirements"></ul>
+
+          <p class="error" data-error-for="password"></p>
+        </div>
+
+        <div class="field">
+          <label for="confirmPassword">Confirm password <span class="required">*</span></label>
+          <div class="input-with-button">
+            <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password">
+            <button type="button" class="toggle-password" data-for="confirmPassword" aria-label="Show password">👁</button>
+          </div>
+          <p class="error" data-error-for="confirmPassword"></p>
+        </div>
+
+        <div class="field checkbox-field">
+          <label class="checkbox">
+            <input type="checkbox" id="terms" name="terms">
+            <span>I accept the terms and privacy policy <span class="required">*</span></span>
+          </label>
+          <p class="error" data-error-for="terms"></p>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="register-submit" class="btn btn-primary">Create account</button>
+        </div>
+      </form>
+
+      <div id="register-success" class="success-panel hidden">
+        <h3>✓ Welcome, <span id="register-name"></span>!</h3>
+        <p class="muted">Your (pretend) account is ready.</p>
+        <a href="#/gallery" class="btn btn-primary hero-cta-inline">Start exploring</a>
+      </div>
+    </section>
+
+    <!-- ============ 404 ============ -->
+    <section id="notfound-view" class="hidden" aria-label="Not found">
+      <div class="empty-state">
+        <p>Page not found.</p>
+        <p class="muted">That route doesn't exist.</p>
+        <a href="#/" class="btn btn-primary hero-cta-inline">Go home</a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ MODAL: edit entry ============ -->
+  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal">
+      <h2 id="modal-title">Edit entry</h2>
+      <p id="modal-subtitle" class="muted"></p>
+
+      <form id="edit-form" novalidate>
+        <label>Rating <span class="required">*</span></label>
+        <div class="stars" id="stars" role="radiogroup" aria-label="Rating">
+          <button type="button" class="star" data-value="1" aria-label="1 star">★</button>
+          <button type="button" class="star" data-value="2" aria-label="2 stars">★</button>
+          <button type="button" class="star" data-value="3" aria-label="3 stars">★</button>
+          <button type="button" class="star" data-value="4" aria-label="4 stars">★</button>
+          <button type="button" class="star" data-value="5" aria-label="5 stars">★</button>
+        </div>
+        <p class="error" id="rating-error"></p>
+
+        <label for="notes">Notes</label>
+        <textarea id="notes" rows="4" maxlength="280" placeholder="Why did you save this one?"></textarea>
+        <p class="hint"><span id="notes-count">0</span>/280</p>
+        <p class="error" id="notes-error"></p>
+
+        <label for="tags">Tags <span class="muted">(comma separated)</span></label>
+        <input type="text" id="tags" placeholder="nebula, moon, favourite">
+        <p class="error" id="tags-error"></p>
+
+        <div class="modal-actions">
+          <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ CONFIRM DIALOG ============ -->
+  <div id="confirm-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal modal-sm">
+      <h2 id="confirm-title">Remove from collection?</h2>
+      <p id="confirm-text" class="muted"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="confirm-ok" class="btn btn-danger">Remove</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ KEYBOARD SHORTCUTS HELP ============ -->
+  <div id="shortcut-help" class="shortcut-help hidden" role="dialog" aria-label="Keyboard shortcuts">
+    <div class="shortcut-help-head">
+      <h3>Keyboard shortcuts</h3>
+      <button id="shortcut-close" class="icon-btn icon-btn-sm" aria-label="Close">✕</button>
+    </div>
+    <dl class="shortcut-list">
+      <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
+      <div><dt><kbd>g</kbd></dt><dd>Gallery</dd></div>
+      <div><dt><kbd>c</kbd></dt><dd>Collection</dd></div>
+      <div><dt><kbd>h</kbd></dt><dd>Home</dd></div>
+      <div><dt><kbd>t</kbd></dt><dd>Toggle theme</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Close dialog</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>This panel</dd></div>
+    </dl>
+  </div>
+
+  <!-- ============ TOASTS ============ -->
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
