@@ -1,39 +1,41 @@
-// The picture card used in the gallery.
+// The picture card — now INTERACTIVE. Two click targets, one nested in the other:
+// the whole card opens the detail view, and the ♡ button inside it saves the
+// picture. That nesting is the classic bubbling trap this lesson is about.
+//
+// The card does NOT know what "open" or "save" actually do — the caller passes
+// handlers IN (onOpen, onToggleFavorite) and says whether the picture is saved
+// (isFavorite). A real router arrives in lesson 21.
 
-import { isFavorite, toggleFavorite } from '../state.js';
-import { navigate } from '../router.js';
-import { showToast } from '../toast.js';
-import { formatDateHuman, truncate } from '../utils.js';
+import { formatDateHuman } from '../utils.js';
 
-export function createCard(pic) {
+export function createCard(pic, { onOpen, onToggleFavorite, isFavorite = false } = {}) {
   const card = document.createElement('article');
   card.className = 'picture-card';
 
   const header = document.createElement('div');
   header.className = 'card-header';
 
-  // APOD returns EITHER an image OR a video
   if (pic.media_type === 'image') {
     const img = document.createElement('img');
     img.src = pic.url;
-    img.alt = pic.title;
-    img.loading = 'lazy';
+    img.alt = pic.title;          // a real alt — screen readers read it, not decoration
+    img.loading = 'lazy';         // native lazy-loading (more in lesson 12)
     header.appendChild(img);
   } else {
     const ph = document.createElement('div');
     ph.className = 'video-placeholder';
-    ph.textContent = '📹 Video';
+    ph.textContent = '📹 Video';  // a video address in an <img> would be a broken picture
     header.appendChild(ph);
   }
 
-  header.appendChild(createFavButton(pic));
+  header.appendChild(createFavButton(pic, isFavorite, onToggleFavorite));   // the ♡, nested inside the card
   card.appendChild(header);
 
   const body = document.createElement('div');
   body.className = 'card-body';
 
   const title = document.createElement('h2');
-  title.textContent = pic.title;
+  title.textContent = pic.title;     // textContent — NEVER innerHTML for API data
   body.appendChild(title);
 
   const date = document.createElement('p');
@@ -42,27 +44,28 @@ export function createCard(pic) {
   body.appendChild(date);
 
   card.appendChild(body);
-  card.addEventListener('click', () => navigate(`/apod/${pic.date}`));
 
-  return card;
+  // Clicking anywhere on the card opens the detail view...
+  card.addEventListener('click', () => {
+    if (onOpen) onOpen(pic);    // handlers are optional — the gallery may not wire them yet
+  });
+
+  return card;                   // caller decides where to put it
 }
 
-function createFavButton(pic) {
-  const fav = isFavorite(pic.date);
-
+function createFavButton(pic, isFavorite, onToggleFavorite) {
   const btn = document.createElement('button');
-  btn.className = 'fav-btn' + (fav ? ' is-fav' : '');
-  btn.textContent = fav ? '♥' : '♡';
-  btn.title = fav ? 'Remove from collection' : 'Save to collection';
+  btn.className = 'fav-btn' + (isFavorite ? ' is-fav' : '');
+  btn.textContent = isFavorite ? '♥' : '♡';
+  btn.title = isFavorite ? 'Remove from collection' : 'Save to collection';
   btn.setAttribute('aria-label', btn.title);
 
   btn.addEventListener('click', (e) => {
-    e.stopPropagation();          // don't also open the detail view!
-    const wasFav = isFavorite(pic.date);
-    toggleFavorite(pic);          // state notifies → views re-render themselves
-    showToast(wasFav
-      ? `Removed "${truncate(pic.title, 30)}"`
-      : `Saved "${truncate(pic.title, 30)}"`);
+    e.stopPropagation();          // ...but NOT when you click the ♡ inside it!
+
+    // The button no longer flips itself: the gallery is drawn again, and the ♡
+    // shows what the DATA says.
+    if (onToggleFavorite) onToggleFavorite(pic);
   });
 
   return btn;

@@ -1,35 +1,30 @@
-// "Remove from collection?" confirmation dialog.
+// "Remove from collection?" — a second dialog with the same accessibility work.
 
+import { trapFocus, hideBackground } from '../a11y.js';
 import { findFavorite, removeFavorite } from '../state.js';
 import { showToast } from '../toast.js';
 import { truncate } from '../utils.js';
-import { trapFocus, hideBackground } from '../a11y.js';
 
 const overlay = document.getElementById('confirm-overlay');
 const text = document.getElementById('confirm-text');
 const cancelBtn = document.getElementById('confirm-cancel');
-const okBtn = document.getElementById('confirm-ok');
 
-let pendingDate = null;
+let pending = null;             // the entry we are asking about
 let releaseFocus = null;
 let restoreBackground = null;
 
 export function openConfirm(date) {
-  const fav = findFavorite(date);
-  if (!fav) return;
+  pending = findFavorite(date);
+  if (!pending) return;
 
-  pendingDate = date;
-  text.textContent = `"${fav.title}" will be removed from your collection.`;
+  text.textContent = `"${pending.title}" will be removed from your collection.`;
   overlay.classList.remove('hidden');
-
   restoreBackground = hideBackground(overlay);
-  releaseFocus = trapFocus(overlay, { initialFocus: okBtn });
+  releaseFocus = trapFocus(overlay, { initialFocus: cancelBtn });   // the safe button
 }
 
 export function closeConfirm() {
   overlay.classList.add('hidden');
-  pendingDate = null;
-
   restoreBackground?.();
   releaseFocus?.();
   restoreBackground = null;
@@ -37,11 +32,10 @@ export function closeConfirm() {
 }
 
 export function initConfirm() {
-  okBtn.addEventListener('click', () => {
-    const fav = findFavorite(pendingDate);
-    removeFavorite(pendingDate);          // state notifies → views re-render
+  document.getElementById('confirm-ok').addEventListener('click', () => {
     closeConfirm();
-    if (fav) showToast(`Removed "${truncate(fav.title, 30)}"`);
+    removeFavorite(pending.date);
+    showToast(`Removed "${truncate(pending.title, 30)}"`);
   });
 
   cancelBtn.addEventListener('click', closeConfirm);

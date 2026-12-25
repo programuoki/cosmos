@@ -1,6 +1,7 @@
 # Cosmos — TypeScript
 
-The same NASA APOD app, in TypeScript.
+The same NASA APOD app, in TypeScript: the app as it is at the end of
+lesson 26.
 
 ## Why the tooling appeared
 
@@ -15,14 +16,22 @@ it once you've decided the types are worth it.
 
 ## Setup
 
+You need Node.js 20 or newer.
+
 ```bash
 npm install
-cp .env.example .env     # then put your own NASA key in it
+cp .env.example .env     # NASA's address is already in it
 npm run dev              # http://localhost:5173
 ```
 
-Get a free key at https://api.nasa.gov — `DEMO_KEY` works, but rate-limits
-at about 30 requests an hour, which you will hit within minutes.
+NASA's address needs **no API key**.
+
+## What is TypeScript and what isn't
+
+The files that use the state or the API are `.ts`. The small helpers around
+them (`router`, `theme`, `toast`, `validation` …) are still `.js`: they work
+side by side because `tsconfig.json` has `"allowJs": true`. Renaming the rest
+is a good exercise.
 
 ## Scripts
 
@@ -86,10 +95,10 @@ pointing straight at the code you forgot to update.
 
 Without these, TypeScript is mostly JavaScript with extra syntax.
 
-## Where the API key goes
+## Where the address goes
 
-`VITE_NASA_API_KEY` ends up **in the browser bundle**. Anyone can read it.
+`VITE_API_URL` ends up **in the browser bundle**. Anyone can read it.
 
-That is fine here: NASA's key is a public, rate-limited key by design. But
-it's the lesson — *a secret key must never live in front-end code.* If a key
-must stay secret, it belongs on a server that proxies the request.
+That is fine here: NASA's address is public and needs no key. But it's the
+lesson — *a secret key must never live in front-end code.* If a key must stay
+secret, it belongs on a server that proxies the request.

@@ -1,7 +1,6 @@
-// The landing page: hero + today's picture + stats.
+// The landing page: today's picture and three numbers.
 
 import { getState } from '../state.js';
-import { navigate } from '../router.js';
 import { formatDateHuman } from '../utils.js';
 
 const heroFeature = document.getElementById('hero-feature');
@@ -10,15 +9,9 @@ const statSaved = document.getElementById('stat-saved');
 const statRated = document.getElementById('stat-rated');
 
 export function renderHome() {
-  const { pictures, favorites, error } = getState();
+  const { pictures, favorites } = getState();
 
-  if (error) {
-    heroFeature.innerHTML =
-      '<div class="hero-feature-body"><p class="muted">Could not load today\'s picture.</p></div>';
-  } else {
-    const featured = pictures[0];       // most recent
-    if (featured) renderFeatured(featured);
-  }
+  if (pictures.length > 0) renderFeatured(pictures[0]);     // newest first
 
   statPictures.textContent = pictures.length > 0 ? String(pictures.length) : '—';
   statSaved.textContent = String(favorites.length);
@@ -33,12 +26,6 @@ function renderFeatured(pic) {
     img.src = pic.url;
     img.alt = pic.title;
     heroFeature.appendChild(img);
-  } else {
-    const ph = document.createElement('div');
-    ph.className = 'video-placeholder';
-    ph.style.height = '320px';
-    ph.textContent = '📹 Video';
-    heroFeature.appendChild(ph);
   }
 
   const body = document.createElement('div');
@@ -47,19 +34,18 @@ function renderFeatured(pic) {
   const label = document.createElement('p');
   label.className = 'hero-feature-label';
   label.textContent = "Today's picture";
-  body.appendChild(label);
 
   const title = document.createElement('h3');
-  title.textContent = pic.title;
-  body.appendChild(title);
+  const link = document.createElement('a');
+  link.className = 'text-link';
+  link.href = `#/apod/${pic.date}`;                        // a route, so a plain link is enough
+  link.textContent = pic.title;
+  title.appendChild(link);
 
   const date = document.createElement('p');
   date.className = 'hero-feature-date';
   date.textContent = formatDateHuman(pic.date, true);
-  body.appendChild(date);
 
+  body.append(label, title, date);
   heroFeature.appendChild(body);
-
-  heroFeature.style.cursor = 'pointer';
-  heroFeature.onclick = () => navigate(`/apod/${pic.date}`);
 }

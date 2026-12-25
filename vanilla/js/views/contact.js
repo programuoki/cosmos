@@ -1,27 +1,20 @@
 // Contact form.
-//
-// HONEST NOTE (and a real lesson): this app has no backend, so there is
-// nothing to POST to. We SIMULATE the network request — the validation,
-// the loading state, the success and error handling are all exactly what
-// you'd write for a real endpoint. Only the `fetch` is faked.
-//
-// Validation style: ON SUBMIT first (see the comment at the bottom),
-// then live once the user has been told about a problem.
+// HONEST NOTE: there is no backend. We SIMULATE the request — the validation,
+// the loading state, the success and error handling are exactly what you'd write
+// for a real endpoint. Only fakeSend() would change.
 
-import { attachLiveValidation } from '../forms.js';
-import { required, email, minLength, maxLength } from '../validation.js';
+import { attachLiveValidation, readForm, setFieldError } from '../forms.js';
+import { required, email, minLength, maxLength, validateFields } from '../validation.js';
 import { showToast } from '../toast.js';
 
 const form = document.getElementById('contact-form');
 const submitBtn = document.getElementById('contact-submit');
-const successEl = document.getElementById('contact-success');
-const messageInput = form.querySelector('[name="message"]');
-const messageCount = document.getElementById('message-count');
 const subjectSelect = form.querySelector('[name="subject"]');
+const messageInput = form.querySelector('[name="message"]');
+const messageHint = document.getElementById('message-hint');
 
-let validateAll;
-
-// Rules can depend on OTHER field values — that's cross-field validation.
+// CROSS-FIELD: rules() receives the current values, so one field can change
+// another's rules. Picking "Bug report" raises the message minimum 20 → 50.
 function rules(values) {
   const base = {
     name: [required('Name'), maxLength(60, 'Name')],
@@ -29,95 +22,58 @@ function rules(values) {
     subject: [required('Subject')],
     message: [required('Message'), minLength(20, 'Message'), maxLength(1000, 'Message')],
   };
-
-  // If they picked "Bug report", demand more detail.
   if (values.subject === 'bug') {
-    base.message = [
-      required('Message'),
-      minLength(50, 'A bug report'),
-      maxLength(1000, 'Message'),
-    ];
+    base.message = [required('Message'), minLength(50, 'A bug report'), maxLength(1000, 'Message')];
   }
-
   return base;
 }
 
-export function renderContact() {
-  successEl.classList.add('hidden');
-  form.classList.remove('hidden');
-}
-
 export function initContact() {
-  validateAll = attachLiveValidation(form, rules);
+  const validateAll = attachLiveValidation(form, rules);
 
-  messageInput.addEventListener('input', () => {
-    messageCount.textContent = String(messageInput.value.length);
-  });
-
-  // Changing the subject changes the rules → re-check the message field
+  // A new subject brings a new message rule: say so, and re-check a message
+  // that is already marked as wrong.
   subjectSelect.addEventListener('change', () => {
-    const hint = document.getElementById('message-hint');
-    hint.textContent = subjectSelect.value === 'bug'
-      ? 'For bug reports, please describe the steps to reproduce (50+ characters).'
-      : 'Minimum 20 characters.';
+    messageHint.textContent = subjectSelect.value === 'bug'
+      ? 'For a bug report: at least 50 characters. What did you do, what happened?'
+      : 'At least 20 characters.';
+    if (messageInput.classList.contains('invalid')) {
+      const values = readForm(form);
+      setFieldError(form, 'message', validateFields(values, rules(values)).message);
+    }
   });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-
     const result = validateAll();
-    if (!result.ok) {
-      showToast('Please fix the errors below', 'error');
-      return;
-    }
+    if (!result.ok) { showToast('Please fix the errors below', 'error'); return; }
 
-    // --- submitting state ---
+    // --- submit lifecycle: disable → "Sending…" → success / error → restore ---
     submitBtn.disabled = true;
     submitBtn.textContent = 'Sending…';
-
     try {
       await fakeSend(result.values);
-
-      form.classList.add('hidden');
-      successEl.classList.remove('hidden');
-      form.reset();
-      messageCount.textContent = '0';
+      form.classList.add('hidden');                 // show the success panel
+      document.getElementById('contact-success').classList.remove('hidden');
       showToast('Message sent');
     } catch (error) {
-      showToast(error.message, 'error');
+      showToast(error.message, 'error');            // an error toast, form stays
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = 'Send message';
     }
   });
-
-  document.getElementById('contact-again').addEventListener('click', renderContact);
 }
 
 /**
- * Pretend to POST the form.
- *
- * A real implementation would be:
- *
- *   const response = await fetch('/api/contact', {
- *     method: 'POST',
- *     headers: { 'Content-Type': 'application/json' },
- *     body: JSON.stringify(values),
- *   });
- *   if (!response.ok) throw new Error('Could not send your message.');
- *
- * Everything around it — validation, the loading state, error handling —
- * is identical. Only this function changes.
+ * Pretend to POST the form. A real one would be:
+ *   const res = await fetch('/api/contact', { method: 'POST', body: JSON.stringify(values) });
+ *   if (!res.ok) throw new Error('Could not send your message.');
+ * Everything around it is identical — only THIS function changes.
  */
 function fakeSend(values) {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      // simulate a server rejecting a known-bad address
-      if (values.email.endsWith('@example.com')) {
-        reject(new Error('That email domain is not accepted.'));
-      } else {
-        resolve({ ok: true });
-      }
-    }, 900);
-  });
+  return new Promise((resolve, reject) => setTimeout(() => {
+    if (values.email.endsWith('@example.com')) reject(new Error('That email domain is not accepted.'));
+    else resolve({ ok: true });
+  }, 900));
 }

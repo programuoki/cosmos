@@ -3,9 +3,10 @@
 // Declaring the env vars we use gives us autocomplete AND a compile error
 // if we typo one — instead of a silent `undefined` at runtime.
 interface ImportMetaEnv {
-  readonly VITE_NASA_API_KEY: string;
+  readonly VITE_API_URL: string;
 }
 
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
+// Vite allows any name by default. This switch makes an unknown name an error.
+interface ViteTypeOptions {
+  strictImportMetaEnv: unknown;
 }

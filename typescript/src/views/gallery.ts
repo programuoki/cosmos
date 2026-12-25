@@ -1,65 +1,77 @@
-import { getState, getVisiblePictures } from '../state.js';
+// The gallery now renders every STATE, not just the happy path.
+// It receives the current status and decides what to show.
+
 import { createCard } from '../components/card.js';
-import { byId, clear, el } from '../lib/dom.js';
-import { assertNever } from '../lib/utils.js';
-import { revealOnScroll } from '../lib/observers.js';
+import type { Apod, LoadStatus } from '../types.js';
+import { byId, showStatus, assertNever } from '../lib/utils.js';
+import { revealOnScroll } from '../observers.js';
 
-export function renderGallery(onRetry: () => void): void {
-  const gallery = byId('gallery');
-  const { status, searchQuery } = getState();
+const gallery = byId('gallery');   // <div id="gallery" class="grid">
 
-  clear(gallery);
+const alreadyShown = new Set<string>();   // dates of the cards that have faded in once
 
-  // Exhaustive switch over the status union.
-  // Add a new status ('refreshing', say) and this becomes a compile error
-  // until you handle it here. That is `assertNever` doing its job.
+interface GalleryProps {
+  status: LoadStatus;
+  pictures: Apod[];
+  onRetry: () => void;
+  isFavorite: (date: string) => boolean;
+  onToggleFavorite: (pic: Apod) => void;
+  onOpen: (pic: Apod) => void;
+}
+
+export function renderGallery({
+  status, pictures, onRetry, isFavorite, onToggleFavorite, onOpen,
+}: GalleryProps): void {
   switch (status.state) {
     case 'idle':
     case 'loading':
-      gallery.append(el('p', { class: 'status', textContent: 'Loading space pictures…' }));
+      showStatus(gallery, 'Loading space pictures…');
       return;
-
-    case 'error': {
-      const message = el('p', { class: 'status', textContent: status.message });
-      gallery.append(message);
-
-      if (status.retryable) {
-        const retry = el('button', { class: 'btn btn-primary', textContent: 'Try again' });
-        retry.style.marginTop = '1rem';
-        retry.addEventListener('click', onRetry);
-        message.append(el('br'), retry);
-      }
+    case 'error':
+      showStatus(gallery, `Could not load pictures: ${status.message}`);
+      if (status.retryable) addRetryButton(onRetry);
       return;
-    }
-
     case 'loaded':
       break;
-
     default:
       assertNever(status);
   }
 
-  const visible = getVisiblePictures();
-
-  if (visible.length === 0) {
-    gallery.append(
-        el('p', {
-          class: 'status',
-          textContent: searchQuery
-              ? `No pictures match "${searchQuery}".`
-              : 'No pictures found.',
-        }),
-    );
+  // 3) Empty — loaded fine, but nothing to show
+  if (pictures.length === 0) {
+    showStatus(gallery, 'No pictures found.');
     return;
   }
 
-  const fragment = document.createDocumentFragment();
-  visible.forEach((pic) => fragment.append(createCard(pic)));
-  gallery.append(fragment);
+  // 4) Loaded — the happy path
+  gallery.innerHTML = '';                              // clear the old render
 
-  // Observe the cards we just added, so they fade in as they scroll into view.
-  // This MUST live here, next to the render that created them — the previous
-  // version called it from one caller but not the other, so cards rendered
-  // at opacity:0 and never revealed. Render and observe belong together.
-  revealOnScroll([...gallery.querySelectorAll<HTMLElement>('.picture-card')]);
+  // A DocumentFragment is an off-screen container. We build the whole list of
+  // cards inside it, then append ONCE — so the browser reflows the page a single
+  // time, not once per card.
+  const frag = document.createDocumentFragment();
+  const newCards: HTMLElement[] = [];
+  pictures.forEach(pic => {
+    const card = createCard(pic, {
+      isFavorite: isFavorite(pic.date), onToggleFavorite, onOpen,
+    });
+    frag.appendChild(card);
+    if (!alreadyShown.has(pic.date)) newCards.push(card);
+    alreadyShown.add(pic.date);
+  });
+  gallery.appendChild(frag);
+
+  // Fade the cards in as they scroll into view — via IntersectionObserver, not
+  // scroll events (see observers.js for why that matters).
+  // Only the new ones: a click on ♡ redraws the grid, and it must not blink.
+  revealOnScroll(newCards);
+}
+
+/** Some errors pass by themselves (no network, 429, 5xx): offer another try. */
+function addRetryButton(onRetry: () => void): void {
+  const btn = document.createElement('button');
+  btn.className = 'btn btn-primary';
+  btn.textContent = 'Retry';
+  btn.addEventListener('click', onRetry);
+  gallery.querySelector('.status')?.append(document.createElement('br'), btn);
 }

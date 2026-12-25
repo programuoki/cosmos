@@ -1,58 +1,53 @@
-import { findSaved, removeSaved } from '../state.js';
-import { showToast } from './toast.js';
-import { byId } from '../lib/dom.js';
-import { truncate } from '../lib/utils.js';
-import { trapFocus, hideBackground } from '../lib/a11y.js';
+// "Remove from collection?" — a second dialog with the same accessibility work.
 
-let pendingDate: string | null = null;
+import { trapFocus, hideBackground } from '../a11y.js';
+import type { SavedPicture } from '../types.js';
+import { findSaved, removeSaved } from '../state.js';
+import { showToast } from '../toast.js';
+import { byId, truncate } from '../lib/utils.js';
+
+const overlay = byId('confirm-overlay');
+const text = byId('confirm-text');
+const cancelBtn = byId('confirm-cancel');
+
+let pending: SavedPicture | undefined;             // the entry we are asking about
 let releaseFocus: (() => void) | null = null;
 let restoreBackground: (() => void) | null = null;
 
 export function openConfirm(date: string): void {
-  const saved = findSaved(date);
-  if (!saved) return;
+  pending = findSaved(date);
+  if (!pending) return;
 
-  pendingDate = date;
-  byId('confirm-text').textContent =
-    `"${saved.picture.title}" will be removed from your collection.`;
-
-  const overlay = byId('confirm-overlay');
+  text.textContent = `"${pending.picture.title}" will be removed from your collection.`;
   overlay.classList.remove('hidden');
-
   restoreBackground = hideBackground(overlay);
-  releaseFocus = trapFocus(overlay, { initialFocus: byId('confirm-ok') });
+  releaseFocus = trapFocus(overlay, { initialFocus: cancelBtn });   // the safe button
 }
 
-export function closeConfirm(): void {
-  byId('confirm-overlay').classList.add('hidden');
-  pendingDate = null;
-
+export function closeConfirm() {
+  overlay.classList.add('hidden');
   restoreBackground?.();
   releaseFocus?.();
   restoreBackground = null;
   releaseFocus = null;
 }
 
-export function initConfirm(): void {
+export function initConfirm() {
   byId('confirm-ok').addEventListener('click', () => {
-    if (pendingDate === null) return;
-
-    const saved = findSaved(pendingDate);
-    removeSaved(pendingDate);
     closeConfirm();
-
-    if (saved) showToast(`Removed "${truncate(saved.picture.title, 30)}"`);
+    if (!pending) return;
+    removeSaved(pending.picture.date);
+    showToast(`Removed "${truncate(pending.picture.title, 30)}"`);
   });
 
-  byId('confirm-cancel').addEventListener('click', closeConfirm);
+  cancelBtn.addEventListener('click', closeConfirm);
 
-  const overlay = byId('confirm-overlay');
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) closeConfirm();
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeConfirm();
   });
 
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !overlay.classList.contains('hidden')) {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) {
       closeConfirm();
     }
   });

@@ -1,95 +1,90 @@
-import type { Apod } from '../types.js';
+// A single picture — routed by date, so it's shareable and bookmarkable.
+
+import type { Apod, ApodImage, ApodVideo } from '../types.js';
 import { findPicture, isSaved, toggleSaved, addPicture } from '../state.js';
 import { fetchPicture } from '../lib/api.js';
-import { showToast } from '../components/toast.js';
-import { byId, clear, el } from '../lib/dom.js';
-import { formatDate, truncate } from '../lib/utils.js';
-import { toMessage, reportError } from '../lib/errors.js';
+import { toMessage } from '../lib/errors.js';
+import { byId, formatDateHuman, showStatus } from '../lib/utils.js';
 
-export function renderDetail(date: string): void {
-  const detail = byId('detail');
-  const pic = findPicture(date);
+const detail = byId('detail');
+let requestedDate: string | null = null;        // every state change draws again: ask NASA only once
+
+export function renderDetail(wanted: string): void {
+  const pic = findPicture(wanted);
 
   if (!pic) {
-    // Deep link: someone opened #/apod/2026-07-04 on a fresh page load.
-    clear(detail);
-    detail.append(el('p', { class: 'status', textContent: 'Loading picture…' }));
-    void loadSingle(date);
+    // Deep link: someone opened #/apod/2026-07-04 directly. Fetch just that one.
+    if (requestedDate !== wanted) void loadSingle(wanted);
     return;
   }
 
-  clear(detail);
-  detail.append(
-    createMedia(pic),
-    el('h2', { class: 'detail-title', textContent: pic.title }),
-    el('p', { class: 'detail-date', textContent: formatDate(pic.date, true) }),
-    createSaveAction(pic),
-    el('p', { class: 'detail-explanation', textContent: pic.explanation }),
-  );
+  detail.innerHTML = '';
+  detail.appendChild(pic.media_type === 'image' ? createImage(pic) : createVideo(pic));
 
-  // `copyright` is optional in the type, so the compiler REQUIRES this check.
-  // The vanilla version had the same `if` — but only because the author
-  // remembered. Here it is enforced.
-  if (pic.copyright !== undefined) {
-    detail.append(
-      el('p', {
-        class: 'detail-copyright',
-        textContent: `© ${pic.copyright.trim()}`,
-      }),
-    );
-  }
-}
+  const title = document.createElement('h2');
+  title.className = 'detail-title';
+  title.textContent = pic.title;
 
-function createMedia(pic: Apod): HTMLElement {
-  if (pic.media_type === 'image') {
-    // Narrowed to ApodImage — `hdurl` is now legal to read.
-    // `?? pic.url` is required: hdurl is optional even on images.
-    return el('img', {
-      src: pic.hdurl ?? pic.url,
-      alt: pic.title,
-      class: 'detail-image',
-    });
-  }
+  const date = document.createElement('p');
+  date.className = 'detail-date';
+  date.textContent = formatDateHuman(pic.date, true);
 
-  // Narrowed to ApodVideo. Reaching for `pic.hdurl` here is a compile error.
-  const iframe = el('iframe', { src: pic.url, width: '100%', height: '480' });
-  iframe.style.border = 'none';
-  iframe.style.borderRadius = '12px';
-  iframe.allowFullscreen = true;
-  return iframe;
-}
-
-function createSaveAction(pic: Apod): HTMLElement {
   const saved = isSaved(pic.date);
+  const favBtn = document.createElement('button');
+  favBtn.className = 'btn ' + (saved ? 'btn-danger' : 'btn-primary');
+  favBtn.textContent = saved ? '♥ Remove from collection' : '♡ Save to collection';
+  favBtn.addEventListener('click', () => toggleSaved(pic));
 
-  const button = el('button', {
-    class: `btn ${saved ? 'btn-danger' : 'btn-primary'}`,
-    textContent: saved ? '♥ Remove from collection' : '♡ Save to collection',
-  });
+  const explanation = document.createElement('p');
+  explanation.className = 'detail-explanation';
+  explanation.textContent = pic.explanation;
 
-  button.addEventListener('click', () => {
-    const wasSaved = isSaved(pic.date);
-    toggleSaved(pic);
-    showToast(
-      wasSaved
-        ? `Removed "${truncate(pic.title, 30)}"`
-        : `Saved "${truncate(pic.title, 30)}"`,
-    );
-  });
+  // The biggest version there is. A video has no hdurl, so link to the video itself.
+  const original = document.createElement('a');
+  original.className = 'text-link';
+  original.href = originalAddress(pic);
+  original.textContent = 'Open the original';
 
-  const wrapper = el('p', {}, [button]);
-  wrapper.style.marginBottom = '1.25rem';
-  return wrapper;
+  detail.append(title, date, favBtn, explanation, original);
+
+  if (pic.copyright) {                                    // NASA's own pictures have none
+    const copyright = document.createElement('p');
+    copyright.className = 'detail-copyright';
+    copyright.textContent = `© ${pic.copyright}`;
+    detail.appendChild(copyright);
+  }
+}
+
+function originalAddress(pic: Apod): string {
+  return pic.media_type === 'image' ? pic.hdurl ?? pic.url : pic.url;
+}
+
+function createImage(pic: ApodImage): HTMLElement {
+  const img = document.createElement('img');
+  img.className = 'detail-image';
+  img.src = pic.url.replace('?w=600', '?w=1600');        // a bigger copy for a big place
+  img.alt = pic.title;
+  return img;
+}
+
+/** NASA's videos are either files (.mp4) or a page with a player (YouTube). */
+function createVideo(pic: ApodVideo): HTMLElement {
+  const isFile = pic.url.endsWith('.mp4');
+  const player = document.createElement(isFile ? 'video' : 'iframe');
+  player.className = 'detail-image';
+  player.src = pic.url;
+  player.title = pic.title;
+  if (player instanceof HTMLVideoElement) player.controls = true;
+  else player.height = '480';
+  return player;
 }
 
 async function loadSingle(date: string): Promise<void> {
+  requestedDate = date;
+  showStatus(detail, 'Loading picture…');
   try {
-    const pic = await fetchPicture(date);
-    addPicture(pic);
+    addPicture(await fetchPicture(date));    // notifies → renderDetail runs again with the data
   } catch (error) {
-    reportError(error, { date });
-    const detail = byId('detail');
-    clear(detail);
-    detail.append(el('p', { class: 'status', textContent: toMessage(error) }));
+    showStatus(detail, `Could not load that picture: ${toMessage(error)}`);
   }
 }

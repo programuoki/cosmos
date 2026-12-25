@@ -1,20 +1,22 @@
-// Dark / light theme, persisted to localStorage.
+// Dark / light theme. style.css does the work: it has a second set of colours
+// for [data-theme="light"]. We only change one attribute on <html>.
 
-import { THEME_KEY } from './config.js';
+import { getSettings, saveSettings } from './settings-store.js';
 
 const themeToggle = document.getElementById('theme-toggle');
 
 export function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   themeToggle.textContent = theme === 'dark' ? '🌙' : '☀️';
-  localStorage.setItem(THEME_KEY, theme);
+  document.getElementById('theme').value = theme;     // the settings form shows it too
+  saveSettings({ ...getSettings(), theme });
+}
+
+export function toggleTheme() {
+  applyTheme(getSettings().theme === 'dark' ? 'light' : 'dark');
 }
 
 export function initTheme() {
-  applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
-
-  themeToggle.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    applyTheme(current === 'dark' ? 'light' : 'dark');
-  });
+  applyTheme(getSettings().theme);
+  themeToggle.addEventListener('click', toggleTheme);
 }
