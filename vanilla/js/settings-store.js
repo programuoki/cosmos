@@ -1,4 +1,4 @@
-// Settings persistence + applying them to the app.
+// The user's settings: read from localStorage, saved to localStorage.
 
 const SETTINGS_KEY = 'cosmos_settings';
 
@@ -6,24 +6,25 @@ export const DEFAULT_SETTINGS = {
   displayName: 'Explorer',
   email: '',
   avatarUrl: '',
-  bio: '',
   theme: 'dark',
   defaultDays: 14,
   defaultPageSize: 10,
-  confirmBeforeRemove: true,
 };
 
 export function getSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw
-      ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) }   // merge, so new keys get defaults
-      : { ...DEFAULT_SETTINGS };
+    // Merge: a setting we add later gets its default value for old users too.
+    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
 }
 
 export function saveSettings(settings) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (e) {
+    console.warn('Could not save settings:', e);   // same guard as in lesson 16
+  }
 }

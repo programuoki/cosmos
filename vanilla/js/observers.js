@@ -14,10 +14,7 @@
  */
 export function revealOnScroll(elements) {
   // Respect the user's motion preference — some people get motion sickness.
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    elements.forEach(el => el.classList.add('revealed'));
-    return;
-  }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -34,7 +31,10 @@ export function revealOnScroll(elements) {
     }
   );
 
-  elements.forEach(el => observer.observe(el));
+  elements.forEach(el => {
+    el.classList.add('reveal');           // hidden for now (see style.css)...
+    observer.observe(el);                 // ...until the observer adds .revealed
+  });
   return observer;
 }
 

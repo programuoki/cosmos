@@ -1,108 +1,50 @@
-import type { Settings, Theme } from '../types.js';
-import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../lib/settings-store.js';
-import { attachLiveValidation, fillForm, trackDirty, type RulesFor, type ValidationResult } from '../lib/forms.js';
-import { required, email, url, maxLength } from '../lib/validation.js';
-import { showToast } from '../components/toast.js';
-import { applyTheme } from '../lib/theme.js';
-import { byId, clear, el } from '../lib/dom.js';
-import { setDaysToShow, setPageSize } from '../state.js';
+// Settings — a REAL form: every field changes how the app behaves, and the
+// values survive a reload.
 
-let validateAll: (() => ValidationResult) | null = null;
-let dirty: { reset: () => void } | null = null;
+import { byId } from '../lib/utils.js';
+import { getSettings, saveSettings, DEFAULT_SETTINGS } from '../settings-store.js';
+import { attachLiveValidation, fillForm } from '../forms.js';
+import { required, email, url, maxLength } from '../validation.js';
+import { applyTheme } from '../theme.js';
+import { setPageSize } from '../state.js';
 
-const rules: RulesFor = () => ({
-  displayName: [required('Display name'), maxLength(40, 'Display name')],
-  email: [email()],
-  avatarUrl: [url()],
-  bio: [maxLength(160, 'Bio')],
-});
+const form = byId('settings-form') as HTMLFormElement;
+const savedMessage = byId('settings-saved');
+const userName = byId('user-name');       // in the menu
 
-export function renderSettings(): void {
-  const form = byId<HTMLFormElement>('settings-form');
-  fillForm(form, getSettings());
-  updateAvatarPreview();
-  dirty?.reset();
-}
-
-function updateAvatarPreview(): void {
-  const form = byId<HTMLFormElement>('settings-form');
-  const field = form.elements.namedItem('avatarUrl');
-  const preview = byId('avatar-preview');
-
-  if (!(field instanceof HTMLInputElement)) return;
-
-  clear(preview);
-
-  const value = field.value.trim();
-  if (!value) {
-    preview.append(el('span', { class: 'muted', textContent: 'No avatar' }));
-    return;
-  }
-
-  const img = el('img', { src: value, alt: 'Avatar preview' });
-  img.onerror = (): void => {
-    clear(preview);
-    preview.append(el('span', { class: 'muted', textContent: 'Could not load' }));
+function rules() {
+  return {
+    displayName: [required('Display name'), maxLength(40, 'Display name')],
+    email: [email()],            // optional, but if present it must be valid
+    avatarUrl: [url()],          // optional
   };
-  preview.append(img);
 }
 
-function isTheme(value: unknown): value is Theme {
-  return value === 'dark' || value === 'light';
+function applySettings(settings: typeof DEFAULT_SETTINGS): void {
+  userName.textContent = settings.displayName;
+  applyTheme(settings.theme);
+  setPageSize(settings.defaultPageSize);
 }
 
 export function initSettings(): void {
-  const form = byId<HTMLFormElement>('settings-form');
+  const validateAll = attachLiveValidation(form, rules);
 
-  validateAll = attachLiveValidation(form, rules);
+  fillForm(form, getSettings());
+  applySettings(getSettings());
 
-  dirty = trackDirty(form, (isDirty) => {
-    byId('settings-dirty').classList.toggle('hidden', !isDirty);
-  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();                      // no page reload (lesson 10)
+    const result = validateAll();
+    savedMessage.textContent = result.ok ? 'Settings saved ✓' : 'Please fix the errors above.';
+    if (!result.ok) return;
 
-  const avatarField = form.elements.namedItem('avatarUrl');
-  if (avatarField instanceof HTMLInputElement) {
-    avatarField.addEventListener('input', updateAvatarPreview);
-  }
-
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-
-    const result = validateAll?.();
-    if (!result?.ok) {
-      showToast('Please fix the errors below', 'error');
-      return;
-    }
-
-    const values = result.values;
-    const theme = values['theme'];
-
-    const settings: Settings = {
-      displayName: String(values['displayName'] ?? ''),
-      email: String(values['email'] ?? ''),
-      avatarUrl: String(values['avatarUrl'] ?? ''),
-      bio: String(values['bio'] ?? ''),
-      theme: isTheme(theme) ? theme : 'dark',
-      defaultDays: Number(values['defaultDays']),
-      defaultPageSize: Number(values['defaultPageSize']),
-      confirmBeforeRemove: Boolean(values['confirmBeforeRemove']),
+    const values = result.values as typeof DEFAULT_SETTINGS;
+    const settings = {
+      ...values,
+      defaultDays: Number(values.defaultDays),          // a form gives strings
+      defaultPageSize: Number(values.defaultPageSize),
     };
-
     saveSettings(settings);
-    applyTheme(settings.theme);
-    setDaysToShow(settings.defaultDays);
-    setPageSize(settings.defaultPageSize);
-
-    dirty?.reset();
-    showToast('Settings saved');
-  });
-
-  byId('settings-reset').addEventListener('click', () => {
-    fillForm(form, DEFAULT_SETTINGS);
-    updateAvatarPreview();
-    saveSettings(DEFAULT_SETTINGS);
-    applyTheme(DEFAULT_SETTINGS.theme);
-    dirty?.reset();
-    showToast('Settings reset to defaults');
+    applySettings(settings);
   });
 }

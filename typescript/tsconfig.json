@@ -5,20 +5,34 @@
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
 
-    /* STRICT MODE — the whole point.
-       Without these, TypeScript is just JavaScript with extra syntax. */
+    /* STRICT MODE — the whole point of this lesson, flag by flag. */
+
+    /* The baseline: null checks, no implicit `any`, stricter function types.
+       Without this, TypeScript is mostly JavaScript with extra syntax. */
     "strict": true,
+
+    /* An array/object index might not exist. arr[0] becomes `T | undefined`,
+       so you cannot pretend an index is always there — split('T')[0] must be
+       handled. */
     "noUncheckedIndexedAccess": true,
+
+    /* Overriding a base method must say `override` — catches renamed bases. */
     "noImplicitOverride": true,
+
+    /* `x?: T` (may be ABSENT) is DIFFERENT from `x: T | undefined` (present but
+       undefined). You can't assign `undefined` to an optional-and-absent field. */
     "exactOptionalPropertyTypes": true,
 
-    /* Catch dead code */
+    /* Dead code is a smell — unused locals and params are errors. */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+
+    /* A switch case that falls through to the next is almost always a bug. */
     "noFallthroughCasesInSwitch": true,
 
-    /* We don't emit — Vite does the bundling. tsc only type-checks. */
+    /* We don't EMIT JS here — Vite does the bundling. tsc only type-checks. */
     "noEmit": true,
+    "allowJs": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true

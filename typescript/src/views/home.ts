@@ -1,45 +1,53 @@
+// The landing page: today's picture and three numbers.
+
 import type { Apod } from '../types.js';
 import { getState } from '../state.js';
-import { navigate } from '../lib/router.js';
-import { byId, clear, el } from '../lib/dom.js';
-import { formatDate } from '../lib/utils.js';
+import { byId, formatDateHuman } from '../lib/utils.js';
+
+const heroFeature = byId('hero-feature');
+const statPictures = byId('stat-pictures');
+const statSaved = byId('stat-saved');
+const statRated = byId('stat-rated');
 
 export function renderHome(): void {
-  const { pictures, saved, status } = getState();
-  const feature = byId('hero-feature');
+  const { pictures, saved } = getState();
 
-  if (status.state === 'error') {
-    clear(feature);
-    feature.append(
-      el('div', { class: 'hero-feature-body' }, [
-        el('p', { class: 'muted', textContent: "Could not load today's picture." }),
-      ]),
-    );
-  } else {
-    const featured = pictures[0];
-    if (featured) renderFeatured(feature, featured);
-  }
+  const newest = pictures[0];
+  if (newest) renderFeatured(newest);
 
-  byId('stat-pictures').textContent = pictures.length > 0 ? String(pictures.length) : '—';
-  byId('stat-saved').textContent = String(saved.length);
-  byId('stat-rated').textContent = String(saved.filter((s) => s.rating > 0).length);
+  statPictures.textContent = pictures.length > 0 ? String(pictures.length) : '—';
+  statSaved.textContent = String(saved.length);
+  statRated.textContent = String(saved.filter(s => s.rating > 0).length);
 }
 
-function renderFeatured(container: HTMLElement, pic: Apod): void {
-  clear(container);
+function renderFeatured(pic: Apod): void {
+  heroFeature.innerHTML = '';
 
-  container.append(
-    pic.media_type === 'image'
-      ? el('img', { src: pic.url, alt: pic.title })
-      : el('div', { class: 'video-placeholder', textContent: '📹 Video' }),
+  if (pic.media_type === 'image') {
+    const img = document.createElement('img');
+    img.src = pic.url;
+    img.alt = pic.title;
+    heroFeature.appendChild(img);
+  }
 
-    el('div', { class: 'hero-feature-body' }, [
-      el('p', { class: 'hero-feature-label', textContent: "Today's picture" }),
-      el('h3', { textContent: pic.title }),
-      el('p', { class: 'hero-feature-date', textContent: formatDate(pic.date, true) }),
-    ]),
-  );
+  const body = document.createElement('div');
+  body.className = 'hero-feature-body';
 
-  container.style.cursor = 'pointer';
-  container.onclick = () => navigate(`/apod/${pic.date}`);
+  const label = document.createElement('p');
+  label.className = 'hero-feature-label';
+  label.textContent = "Today's picture";
+
+  const title = document.createElement('h3');
+  const link = document.createElement('a');
+  link.className = 'text-link';
+  link.href = `#/apod/${pic.date}`;                        // a route, so a plain link is enough
+  link.textContent = pic.title;
+  title.appendChild(link);
+
+  const date = document.createElement('p');
+  date.className = 'hero-feature-date';
+  date.textContent = formatDateHuman(pic.date, true);
+
+  body.append(label, title, date);
+  heroFeature.appendChild(body);
 }

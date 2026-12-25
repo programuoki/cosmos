@@ -1,84 +1,60 @@
 // Accessibility helpers.
 //
-// The bug these fix: right now you can open a modal, press Tab, and your
-// focus escapes to the page BEHIND it. A screen-reader or keyboard user
-// then has no idea where they are. Every real dialog must:
+// The bug these fix: right now you can open a modal, press Tab, and your focus
+// escapes to the page BEHIND it. A screen-reader or keyboard user then has no
+// idea where they are. Every real dialog must:
 //   1. move focus INTO the dialog when it opens
 //   2. TRAP focus inside it while it's open
 //   3. RESTORE focus to whatever opened it when it closes
-//
-// This is not optional polish — it's WCAG 2.1 (2.4.3 Focus Order,
-// 2.1.2 No Keyboard Trap). Enterprise apps get audited on it.
+// This is not optional polish — it's WCAG 2.1 (2.4.3 Focus Order, 2.1.2 No
+// Keyboard Trap). Enterprise apps get audited on it.
 
 const FOCUSABLE = [
-  'a[href]',
-  'button:not([disabled])',
+  'a[href]', 'button:not([disabled])',
   'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
+  'select:not([disabled])', 'textarea:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
 function getFocusable(container) {
   return [...container.querySelectorAll(FOCUSABLE)]
-    .filter(el => el.offsetParent !== null);   // skip hidden elements
+    .filter(el => el.offsetParent !== null);        // skip hidden elements
 }
 
-/**
- * Trap focus inside a container until released.
- * Returns a release() function that also restores focus.
- */
+/** Trap focus in a container. Returns release(), which also RESTORES focus. */
 export function trapFocus(container, { initialFocus } = {}) {
-  const previouslyFocused = document.activeElement;
+  const previouslyFocused = document.activeElement;  // remember who opened us
 
   function onKeydown(e) {
     if (e.key !== 'Tab') return;
-
     const focusable = getFocusable(container);
     if (focusable.length === 0) return;
-
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
 
-    // Shift+Tab on the first element → wrap to the last
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    }
-    // Tab on the last element → wrap to the first
-    else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
+    if (e.shiftKey && document.activeElement === first) {      // Shift+Tab on first
+      e.preventDefault(); last.focus();                        // → wrap to last
+    } else if (!e.shiftKey && document.activeElement === last) { // Tab on last
+      e.preventDefault(); first.focus();                       // → wrap to first
     }
   }
 
   container.addEventListener('keydown', onKeydown);
-
-  // Move focus in
-  const target = initialFocus || getFocusable(container)[0];
-  target?.focus();
+  (initialFocus || getFocusable(container)[0])?.focus();       // (1) move focus IN
 
   return function release() {
     container.removeEventListener('keydown', onKeydown);
-    // Restore focus to whatever opened the dialog
     if (previouslyFocused instanceof HTMLElement) {
-      previouslyFocused.focus();
+      previouslyFocused.focus();                               // (3) RESTORE focus
     }
   };
 }
 
-/**
- * Hide the rest of the page from screen readers while a dialog is open.
- * Without this, a screen reader can still "see" and read the page behind
- * the modal, which is deeply confusing.
- */
+/** Hide the rest of the page from screen readers while a dialog is open. */
 export function hideBackground(dialogEl) {
   const siblings = [...document.body.children].filter(el => el !== dialogEl);
   siblings.forEach(el => el.setAttribute('aria-hidden', 'true'));
-
-  return function restore() {
-    siblings.forEach(el => el.removeAttribute('aria-hidden'));
-  };
+  return () => siblings.forEach(el => el.removeAttribute('aria-hidden'));
 }
 
 /**

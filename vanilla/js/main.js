@@ -1,216 +1,139 @@
-// The entry point. Wires the modules together and starts the app.
-//
-// Notice how small this is: each module owns its own concern, and
-// main.js just connects them.
+// The entry point. Every module owns one thing; main.js only connects them:
+// routes → views, the state → the view on the screen, the search box → the URL.
 
-import { fetchPictures } from './api.js';
 import {
-  getState, subscribe,
-  setPictures, setLoading, setError,
-  setSearchQuery, setDaysToShow, setCollectionQuery, setPageSize,
+  getState, subscribe, isFavorite, toggleFavorite, getVisiblePictures,
+  setLoading, setPictures, setError, setSearchQuery, setDaysToShow, setCollectionQuery,
 } from './state.js';
-import { initRouter, onRoute, onNotFound, getCurrentRoute, navigate } from './router.js';
-import { initTheme, applyTheme } from './theme.js';
-import { initModal } from './components/modal.js';
-import { initConfirm } from './components/confirm.js';
+import { fetchPictures } from './api.js';
+import { onRoute, onNotFound, initRouter, getCurrentRoute, navigate } from './router.js';
+import { getParams, setParams } from './url-state.js';
 import { renderHome } from './views/home.js';
 import { renderGallery } from './views/gallery.js';
 import { renderCollection, initCollection } from './views/collection.js';
 import { renderDetail } from './views/detail.js';
-import { renderSettings, initSettings } from './views/settings.js';
-import { renderContact, initContact } from './views/contact.js';
-import { renderRegister, initRegister } from './views/register.js';
-import { getSettings } from './settings-store.js';
-import { debounce } from './utils.js';
-import { showToast } from './toast.js';
-import { toMessage, reportError, installGlobalHandlers } from './errors.js';
+import { initSettings } from './views/settings.js';
+import { initContact } from './views/contact.js';
+import { initRegister } from './views/register.js';
+import { initModal } from './components/modal.js';
+import { initConfirm } from './components/confirm.js';
 import { announce } from './a11y.js';
-import { getParams, setParams } from './url-state.js';
-import { register as registerShortcut, initShortcuts } from './shortcuts.js';
+import { getSettings } from './settings-store.js';
+import { register, initShortcuts } from './shortcuts.js';
+import { initTheme, toggleTheme } from './theme.js';
+import { debounce } from './utils.js';
 
-// ---------- Views ----------
-const views = {
-  home: document.getElementById('home-view'),
-  gallery: document.getElementById('gallery-view'),
-  collection: document.getElementById('collection-view'),
-  detail: document.getElementById('detail-view'),
-  settings: document.getElementById('settings-view'),
-  contact: document.getElementById('contact-view'),
-  register: document.getElementById('register-view'),
-  notfound: document.getElementById('notfound-view'),
-};
+const searchInput = document.getElementById('search');   // <input type="search" id="search">
+const rangeSelect = document.getElementById('range');
+const collectionSearch = document.getElementById('collection-search');
+const favCount = document.getElementById('fav-count');              // in the menu
 
-const navLinks = document.querySelectorAll('.nav-link');
-const favCount = document.getElementById('fav-count');
-
+// ---------- One view on the screen at a time ----------
 function showView(name) {
-  Object.values(views).forEach(v => v.classList.add('hidden'));
-  views[name]?.classList.remove('hidden');
-  navLinks.forEach(link => {
+  document.querySelectorAll('main > section').forEach(section => {
+    section.classList.toggle('hidden', section.id !== `${name}-view`);
+  });
+  document.querySelectorAll('.nav-link').forEach(link => {
     link.classList.toggle('active', link.dataset.route === name);
   });
 }
 
+function renderGalleryView() {
+  const { isLoading, error } = getState();
+  renderGallery({
+    isLoading, error, pictures: getVisiblePictures(), onRetry: load,
+    isFavorite, onToggleFavorite: toggleFavorite,
+    onOpen: pic => navigate(`/apod/${pic.date}`),
+  });
+}
+
+// The views that show data from the state. The forms draw themselves.
+const renderers = {
+  home: renderHome,
+  gallery: renderGalleryView,
+  collection: renderCollection,
+  detail: renderDetail,
+};
+
+function renderCurrentView() {
+  const route = getCurrentRoute();
+  renderers[route.name]?.(route);
+  favCount.textContent = String(getState().favorites.length);
+}
+
+// The state changed → draw the view that is on the screen. The others are drawn
+// when their route opens.
+subscribe(renderCurrentView);
+
 // ---------- Routes ----------
-onRoute('home', () => { showView('home'); renderHome(); });
-onRoute('gallery', () => {
-  showView('gallery');
-
-  // Restore the search/filter from the URL, so a shared link shows the
-  // same thing the sender was looking at.
-  const params = getParams();
-  if (params.q) {
-    setSearchQuery(params.q);
-    searchInput.value = params.q;
-  }
-  if (params.days) {
-    setDaysToShow(Number(params.days));
-    rangeSelect.value = params.days;
-  }
-
-  renderGallery();
-});
-onRoute('collection', () => { showView('collection'); renderCollection(); });
-onRoute('detail', (route) => { showView('detail'); renderDetail(route); });
-onRoute('settings', () => { showView('settings'); renderSettings(); });
-onRoute('contact', () => { showView('contact'); renderContact(); });
-onRoute('register', () => { showView('register'); renderRegister(); });
+for (const name of ['home', 'gallery', 'collection', 'detail', 'settings', 'contact', 'register']) {
+  onRoute(name, () => {
+    showView(name);
+    renderCurrentView();
+  });
+}
 onNotFound(() => showView('notfound'));
 
-// ---------- Re-render on state change ----------
-// This is the big win of centralising state: ONE subscription re-renders
-// whatever view is currently on screen. No more "did I remember to call
-// renderGallery AND renderCollection AND renderHome?"
-subscribe(() => {
-  favCount.textContent = String(getState().favorites.length);
+// ---------- The gallery's controls ↔ the URL ----------
+function restoreFromURL() {
+  const { q = '', days = getSettings().defaultDays } = getParams();
+  searchInput.value = q;
+  rangeSelect.value = String(days);
+  setSearchQuery(q);
+  setDaysToShow(Number(days));
+}
 
-  const route = getCurrentRoute();
-  if (route.name === 'home') renderHome();
-  else if (route.name === 'gallery') renderGallery();
-  else if (route.name === 'collection') renderCollection();
-  else if (route.name === 'detail') renderDetail(route);
-});
-
-// ---------- Controls ----------
-const searchInput = document.getElementById('search');
-const rangeSelect = document.getElementById('range');
-const collectionSearch = document.getElementById('collection-search');
-const pageSizeSelect = document.getElementById('page-size');
-const backButton = document.getElementById('back-button');
-
-// Search is synced to the URL: #/gallery?q=moon
-// So a search is shareable, survives a refresh, and the back button works.
+// debounce: only filter once the user STOPS typing for 250ms — not on every key
 searchInput.addEventListener('input', debounce((e) => {
   const query = e.target.value.trim();
   setSearchQuery(query);
   setParams({ q: query });
-}));
+}, 250));
 
-rangeSelect.addEventListener('change', (e) => {
-  const days = Number(e.target.value);
-  setDaysToShow(days);
-  setParams({ days });
-  void loadPictures();
+rangeSelect.addEventListener('change', () => {
+  setDaysToShow(Number(rangeSelect.value));
+  setParams({ days: rangeSelect.value });
+  load();
 });
 
 collectionSearch.addEventListener('input', debounce((e) => {
   setCollectionQuery(e.target.value.trim());
-}));
+}, 250));
 
-pageSizeSelect.addEventListener('change', (e) => {
-  setPageSize(Number(e.target.value));
+document.getElementById('back-button').addEventListener('click', () => history.back());
+
+// ---------- Keyboard shortcuts (lesson 10) ----------
+register('h', () => navigate('/'));
+register('g', () => navigate('/gallery'));
+register('c', () => navigate('/collection'));
+register('t', toggleTheme);
+register('/', () => {
+  navigate('/gallery');
+  setTimeout(() => searchInput.focus(), 50);     // after the gallery is on the screen
 });
 
-backButton.addEventListener('click', () => history.back());
-
-// ---------- Data loading ----------
-async function loadPictures() {
-  setLoading(true);
-
+// ---------- Data ----------
+async function load() {
+  setLoading();
   try {
     const pictures = await fetchPictures(getState().daysToShow);
     setPictures(pictures);
-
-    // Tell screen-reader users what a sighted user can just see
-    announce(`${pictures.length} pictures loaded.`);
-  } catch (error) {
-    reportError(error, { days: getState().daysToShow });
-
-    const message = toMessage(error);
-    setError(message);
-    showToast(message, 'error');
-
-    // Retryable errors (network, rate limit, 5xx) get a retry button
-    if (error.retryable) {
-      offerRetry();
-    }
+    announce(`${pictures.length} pictures loaded.`);     // for screen readers
+  } catch (e) {
+    setError(e);                          // the whole error: the gallery needs its type
   }
 }
 
-/** Show a retry button in the gallery for retryable failures */
-function offerRetry() {
-  const gallery = document.getElementById('gallery');
-  const btn = document.createElement('button');
-  btn.className = 'btn btn-primary';
-  btn.textContent = 'Try again';
-  btn.style.marginTop = '1rem';
-  btn.addEventListener('click', () => void loadPictures());
-
-  const status = gallery.querySelector('.status');
-  status?.appendChild(document.createElement('br'));
-  status?.appendChild(btn);
-}
-
 // ---------- Start ----------
-// Catch anything nothing else caught — the app should never die silently
-installGlobalHandlers((_error) => {
-  showToast('Something went wrong. Please reload.', 'error');
-});
-
-// Warn if the user is offline
-window.addEventListener('offline', () => showToast('You are offline', 'error'));
-window.addEventListener('online', () => {
-  showToast('Back online');
-  void loadPictures();
-});
-
-// Apply saved settings before anything renders
-const settings = getSettings();
-setDaysToShow(settings.defaultDays);
-setPageSize(settings.defaultPageSize);
-rangeSelect.value = String(settings.defaultDays);
-pageSizeSelect.value = String(settings.defaultPageSize);
-
+initCollection();          // the sort buttons
 initTheme();
-initModal();
-initConfirm();
-initCollection();
 initSettings();
 initContact();
 initRegister();
-// ---------- Keyboard shortcuts ----------
-registerShortcut('/', () => {
-  navigate('/gallery');
-  setTimeout(() => searchInput.focus(), 50);
-}, 'Focus search');
-
-registerShortcut('g', () => navigate('/gallery'), 'Go to gallery');
-registerShortcut('c', () => navigate('/collection'), 'Go to collection');
-registerShortcut('h', () => navigate('/'), 'Go home');
-registerShortcut('t', () => {
-  const current = document.documentElement.getAttribute('data-theme');
-  applyTheme(current === 'dark' ? 'light' : 'dark');
-}, 'Toggle theme');
-registerShortcut('?', () => toggleShortcutHelp(), 'Show shortcuts');
-
+initModal();
+initConfirm();
 initShortcuts();
 
-function toggleShortcutHelp() {
-  const panel = document.getElementById('shortcut-help');
-  panel.classList.toggle('hidden');
-}
-document.getElementById('shortcut-close')
-  .addEventListener('click', () => toggleShortcutHelp());
-
-initRouter();          // renders the current route
-void loadPictures();   // then fetches the data (state change → re-render)
+restoreFromURL();
+initRouter();              // opens the view the address asks for
+load();

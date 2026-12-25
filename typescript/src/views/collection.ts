@@ -1,162 +1,112 @@
+// "My Collection" — a sortable, searchable, paginated table.
+// It reads getState() and calls state actions (setSort/setPage), which notify()
+// → this view re-renders itself. No manual wiring (thanks to lesson 16).
+
 import type { SavedPicture, SortKey } from '../types.js';
-import { getState, getFilteredSaved, setPage, setSort } from '../state.js';
-import { navigate } from '../lib/router.js';
+import {
+  getState, getFilteredSaved, setPage, setSort,
+} from '../state.js';
 import { openModal } from '../components/modal.js';
 import { openConfirm } from '../components/confirm.js';
-import { byId, queryAll, clear, el } from '../lib/dom.js';
-import { formatDate } from '../lib/utils.js';
+import { byId, formatDateHuman } from '../lib/utils.js';
 
-function isSortKey(value: string): value is SortKey {
-  return value === 'title' || value === 'date' || value === 'rating';
-}
+const tbody = byId('collection-body');
+const paginationEl = byId('pagination');
 
 export function renderCollection(): void {
   const { saved, collectionQuery, currentPage, pageSize } = getState();
-  const rows = getFilteredSaved();
+  const rows = getFilteredSaved();                  // searched + sorted (state.js)
 
-  const empty = byId('collection-empty');
-  const tableWrap = byId('collection-table-wrap');
-  const tbody = byId('collection-body');
-  const pagination = byId('pagination');
-
-  if (saved.length === 0) {
-    empty.classList.remove('hidden');
-    tableWrap.classList.add('hidden');
-    clear(pagination);
-    return;
-  }
-
-  empty.classList.add('hidden');
-  tableWrap.classList.remove('hidden');
-
+  // --- pagination maths ---
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const page = Math.min(currentPage, totalPages);
+  const page = Math.min(currentPage, totalPages);       // clamp: page may be stale
   const start = (page - 1) * pageSize;
-  const pageRows = rows.slice(start, start + pageSize);
+  const pageRows = rows.slice(start, start + pageSize);  // just this page's slice
 
-  clear(tbody);
-
-  if (pageRows.length === 0) {
-    const cell = el('td', {
-      class: 'empty-state',
-      colSpan: 6,
-      textContent: `No entries match "${collectionQuery}".`,
-    });
-    tbody.append(el('tr', {}, [cell]));
-    clear(pagination);
-    return;
+  tbody.innerHTML = '';
+  if (rows.length === 0) {
+    tbody.appendChild(createMessageRow(saved.length === 0
+      ? 'Your collection is empty. Click ♡ on a picture to save it here.'
+      : `No entries match "${collectionQuery}".`));
   }
+  const frag = document.createDocumentFragment();
+  pageRows.forEach(fav => frag.appendChild(createRow(fav)));
+  tbody.appendChild(frag);
 
-  const fragment = document.createDocumentFragment();
-  pageRows.forEach((row) => fragment.append(createRow(row)));
-  tbody.append(fragment);
-
-  renderPagination(rows.length, totalPages, page);
+  renderPagination(totalPages, page);
   updateSortArrows();
 }
 
-function createRow(saved: SavedPicture): HTMLTableRowElement {
-  const { picture, rating, notes, tags } = saved;
+function createRow({ picture, rating: stars, notes: text, tags }: SavedPicture): HTMLElement {
+  const tr = document.createElement('tr');
 
-  const thumb = el('td', {}, [
-    picture.media_type === 'image'
-      ? el('img', { src: picture.url, alt: '', class: 'thumb', loading: 'lazy' })
-      : el('div', { class: 'thumb-placeholder', textContent: '📹' }),
-  ]);
+  const title = document.createElement('td');
+  title.textContent = picture.title;
 
-  const title = el('td', { class: 'row-title', textContent: picture.title });
-  title.style.cursor = 'pointer';
-  title.addEventListener('click', () => navigate(`/apod/${picture.date}`));
+  const date = document.createElement('td');
+  date.textContent = formatDateHuman(picture.date);
 
-  const date = el('td', { textContent: formatDate(picture.date) });
+  const rating = document.createElement('td');
+  rating.textContent = stars > 0
+    ? '★'.repeat(stars) + '☆'.repeat(5 - stars)
+    : 'Not rated';
 
-  const ratingCell =
-    rating > 0
-      ? el('td', {
-          class: 'rating-display',
-          textContent: '★'.repeat(rating) + '☆'.repeat(5 - rating),
-        })
-      : el('td', { class: 'rating-empty', textContent: 'Not rated' });
+  const notes = document.createElement('td');
+  notes.className = 'row-notes';
+  notes.textContent = [text, ...tags.map(t => `#${t}`)].filter(Boolean).join(' ');
 
-  const notesCell = el('td', { class: 'row-notes' });
-  if (notes) {
-    notesCell.textContent = notes;
-    notesCell.title = notes;
-  } else {
-    notesCell.append(el('span', { class: 'muted', textContent: '—' }));
-  }
-  if (tags.length > 0) {
-    notesCell.append(
-      el('div', {}, tags.map((tag) => el('span', { class: 'tag', textContent: tag }))),
-    );
-  }
+  const actions = document.createElement('td');
+  const editBtn = document.createElement('button');
+  editBtn.className = 'btn btn-ghost btn-sm';
+  editBtn.textContent = 'Edit';
+  editBtn.addEventListener('click', () => openModal(picture.date));
+  actions.append(editBtn, ' ');
 
-  const editButton = el('button', { class: 'btn btn-ghost btn-sm', textContent: 'Edit' });
-  editButton.addEventListener('click', () => openModal(picture.date));
+  const removeBtn = document.createElement('button');
+  removeBtn.className = 'btn btn-danger btn-sm';
+  removeBtn.textContent = 'Remove';
+  removeBtn.addEventListener('click', () => openConfirm(picture.date));
+  actions.appendChild(removeBtn);
 
-  const removeButton = el('button', { class: 'btn btn-danger btn-sm', textContent: 'Remove' });
-  removeButton.addEventListener('click', () => openConfirm(picture.date));
-
-  const actions = el('td', {}, [
-    el('div', { class: 'row-actions' }, [editButton, removeButton]),
-  ]);
-
-  return el('tr', {}, [thumb, title, date, ratingCell, notesCell, actions]);
+  tr.append(title, date, rating, notes, actions);
+  return tr;
 }
 
-function renderPagination(total: number, totalPages: number, page: number): void {
-  const pagination = byId('pagination');
-  clear(pagination);
+/** One wide cell instead of rows: "empty" or "nothing found" */
+function createMessageRow(message: string): HTMLElement {
+  const tr = document.createElement('tr');
+  const td = document.createElement('td');
+  td.colSpan = 5;
+  td.className = 'muted';
+  td.textContent = message;
+  tr.appendChild(td);
+  return tr;
+}
 
-  const info = el('span', {
-    class: 'page-info',
-    textContent: `${total} ${total === 1 ? 'entry' : 'entries'}`,
-  });
-
-  if (totalPages <= 1) {
-    pagination.append(info);
-    return;
-  }
-
-  const prev = el('button', { class: 'page-btn', textContent: '‹', disabled: page === 1 });
-  prev.addEventListener('click', () => setPage(page - 1));
-  pagination.append(prev);
-
+function renderPagination(totalPages: number, page: number): void {
+  paginationEl.innerHTML = '';
+  if (totalPages <= 1) return;
   for (let p = 1; p <= totalPages; p++) {
-    const button = el('button', {
-      class: `page-btn${p === page ? ' active' : ''}`,
-      textContent: String(p),
-    });
-    button.addEventListener('click', () => setPage(p));
-    pagination.append(button);
+    const btn = document.createElement('button');
+    btn.className = 'page-btn' + (p === page ? ' active' : '');
+    btn.textContent = String(p);
+    btn.addEventListener('click', () => setPage(p));    // setPage → notify → re-render
+    paginationEl.appendChild(btn);
   }
-
-  const next = el('button', {
-    class: 'page-btn',
-    textContent: '›',
-    disabled: page === totalPages,
-  });
-  next.addEventListener('click', () => setPage(page + 1));
-  pagination.append(next, info);
 }
 
-function updateSortArrows(): void {
+function updateSortArrows() {
   const { sortKey, sortDirection } = getState();
-
-  queryAll('.sort-btn').forEach((button) => {
-    const arrow = button.querySelector('.arrow');
-    if (!arrow) return;
-
-    arrow.textContent =
-      button.dataset['sort'] === sortKey ? (sortDirection === 'asc' ? '▲' : '▼') : '';
+  document.querySelectorAll<HTMLElement>('.sort-btn').forEach(btn => {
+    const arrow = btn.querySelector('.arrow');
+    if (arrow) arrow.textContent =
+      btn.dataset.sort === sortKey ? (sortDirection === 'asc' ? '▲' : '▼') : '';
   });
 }
 
 export function initCollection(): void {
-  queryAll('.sort-btn').forEach((button) => {
-    button.addEventListener('click', () => {
-      const key = button.dataset['sort'];
-      if (key !== undefined && isSortKey(key)) setSort(key);
-    });
+  // One listener per sortable header → setSort(column)
+  document.querySelectorAll<HTMLElement>('.sort-btn').forEach(btn => {
+    btn.addEventListener('click', () => setSort(btn.dataset.sort as SortKey));
   });
 }

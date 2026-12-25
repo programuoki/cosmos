@@ -9,6 +9,7 @@
   --text: #e6e8f0;
   --text-muted: #8b93b0;
   --accent: #6f8dff;
+  --btn-text: #0b0e1a;   /* text ON a coloured button: dark here, white in the light theme */
   --danger: #f87171;
   --success: #4ade80;
   --shadow: rgba(0, 0, 0, 0.5);
@@ -23,12 +24,17 @@
   --text: #1b1f2e;
   --text-muted: #5c6480;
   --accent: #3d5bd9;
+  --btn-text: #ffffff;
   --danger: #dc2626;
   --success: #16a34a;
   --shadow: rgba(20, 25, 45, 0.12);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* The menu bar stays at the top. Without this, a jump to a section would hide
+   the section's first lines under the bar. */
+html { scroll-padding-top: 6rem; }
 
 body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -43,16 +49,6 @@ header {
   padding: 1.75rem 1.5rem 1.5rem;
   border-bottom: 1px solid var(--border);
   text-align: center;
-}
-
-.header-top {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  position: relative;
-  max-width: 1200px;
-  margin: 0 auto;
 }
 
 header h1 { font-size: 2rem; }
@@ -73,31 +69,6 @@ header h1 { font-size: 2rem; }
 }
 .icon-btn:hover { transform: scale(1.08); }
 
-nav {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: center;
-  margin-top: 1.25rem;
-}
-
-.nav-btn {
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid transparent;
-  padding: 0.5rem 1.1rem;
-  border-radius: 999px;
-  font: inherit;
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.nav-btn:hover { color: var(--text); }
-.nav-btn.active {
-  background: var(--surface-2);
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
 .count {
   display: inline-block;
   background: var(--border-strong);
@@ -113,6 +84,11 @@ main {
   max-width: 1200px;
   margin: 0 auto;
   padding: 2rem 1.5rem 4rem;
+}
+
+/* several views on one page: keep them apart */
+main > section {
+  margin-bottom: 3.5rem;
 }
 
 .hidden { display: none !important; }
@@ -142,8 +118,17 @@ textarea {
   padding: 0.65rem 1rem;
   font: inherit;
   font-size: 0.95rem;
+}
+
+
+/* Full width only inside form fields — NOT in the .controls flex row,
+   where the search box and date select should sit side by side. */
+.field input,
+.field select,
+.field textarea {
   width: 100%;
 }
+
 
 input[type="search"] { flex: 1; min-width: 200px; }
 select { cursor: pointer; }
@@ -332,7 +317,7 @@ tbody tr:hover { background: var(--surface-2); }
   border: 1px solid transparent;
   transition: all 0.15s ease;
 }
-.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent); color: var(--btn-text); }
 .btn-primary:hover { filter: brightness(1.1); }
 .btn-ghost {
   background: transparent;
@@ -340,8 +325,8 @@ tbody tr:hover { background: var(--surface-2); }
   border-color: var(--border-strong);
 }
 .btn-ghost:hover { color: var(--text); }
-.btn-danger { background: var(--danger); color: #fff; }
-.btn-danger:hover { filter: brightness(1.1); }
+.btn-danger { background: var(--danger); color: var(--btn-text); }
+.btn-danger:hover { filter: brightness(0.93); }
 .btn-sm { padding: 0.35rem 0.7rem; font-size: 0.8rem; }
 
 .back-btn {
@@ -380,7 +365,7 @@ tbody tr:hover { background: var(--surface-2); }
 .page-btn:hover:not(:disabled) { color: var(--text); }
 .page-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--btn-text);
   border-color: var(--accent);
 }
 .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -1010,7 +995,7 @@ input.checking {
   left: 1rem;
   z-index: 999;
   background: var(--accent);
-  color: #fff;
+  color: var(--btn-text);
   padding: 0.75rem 1.25rem;
   border-radius: 0 0 8px 8px;
   text-decoration: none;
@@ -1033,19 +1018,17 @@ main:focus { outline: none; }
 /* ============================================================
    SCROLL REVEAL (IntersectionObserver)
    ============================================================ */
-.picture-card {
+/* JavaScript adds .reveal (hide the card), then .revealed when it is on screen.
+   Without JavaScript's .reveal a card is simply visible. */
+.picture-card { transition: opacity 0.4s ease, transform 0.4s ease, border-color 0.15s ease; }
+.picture-card.reveal:not(.revealed) {
   opacity: 0;
   transform: translateY(12px);
-  transition: opacity 0.4s ease, transform 0.4s ease;
-}
-.picture-card.revealed {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 /* If the user prefers reduced motion, show everything immediately */
 @media (prefers-reduced-motion: reduce) {
-  .picture-card { opacity: 1; transform: none; }
+  .picture-card.reveal:not(.revealed) { opacity: 1; transform: none; }
 }
 
 /* ============================================================

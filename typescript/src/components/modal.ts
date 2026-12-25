@@ -1,144 +1,92 @@
+// The "edit entry" modal: star rating, notes and tags for one saved picture.
+// The accessibility work is in openModal/closeModal: trap focus on open, restore
+// it on close, hide the background, close on Esc or a backdrop click.
+
+import { byId } from '../lib/utils.js';
+import { trapFocus, hideBackground, makeRadioGroup } from '../a11y.js';
 import type { Rating } from '../types.js';
 import { findSaved, updateSaved } from '../state.js';
-import { showToast } from './toast.js';
-import { byId } from '../lib/dom.js';
-import { parseTags } from '../lib/utils.js';
-import { trapFocus, hideBackground, makeRadioGroup } from '../lib/a11y.js';
+import { showToast } from '../toast.js';
 
-let editingDate: string | null = null;
-let draftRating: Rating = 0;
-let releaseFocus: (() => void) | null = null;
-let restoreBackground: (() => void) | null = null;
+const overlay = byId('modal-overlay');
+const subtitle = byId('modal-subtitle');
+const form = byId('edit-form');
+const starsEl = byId('stars');
+const notesInput = byId('notes') as HTMLTextAreaElement;
+const tagsInput = byId('tags') as HTMLInputElement;
 
-function isRating(value: number): value is Rating {
-  return Number.isInteger(value) && value >= 0 && value <= 5;
-}
+let editingDate = '';
+let draftRating: Rating = 0;            // chosen in the dialog, saved only on "Save"
+let releaseFocus: (() => void) | null = null;        // returned by trapFocus()
+let restoreBackground: (() => void) | null = null;   // returned by hideBackground()
 
 export function openModal(date: string): void {
-  const saved = findSaved(date);
-  if (!saved) return;
+  const fav = findSaved(date);
+  if (!fav) return;
 
   editingDate = date;
-  draftRating = saved.rating;
-
-  byId('modal-subtitle').textContent = saved.picture.title;
-
-  const notes = byId<HTMLTextAreaElement>('notes');
-  notes.value = saved.notes;
-  byId('notes-count').textContent = String(notes.value.length);
-
-  byId<HTMLInputElement>('tags').value = saved.tags.join(', ');
-
-  clearErrors();
+  draftRating = fav.rating;
+  subtitle.textContent = fav.picture.title;
+  notesInput.value = fav.notes;
+  tagsInput.value = fav.tags.join(', ');
   renderStars();
 
-  const overlay = byId('modal-overlay');
   overlay.classList.remove('hidden');
 
+  // (1) hide the page behind from screen readers, (2) trap focus in the dialog,
+  // and remember what to focus when we close.
   restoreBackground = hideBackground(overlay);
-  releaseFocus = trapFocus(overlay, { initialFocus: notes });
+  releaseFocus = trapFocus(overlay, { initialFocus: notesInput });
 }
 
 export function closeModal(): void {
-  byId('modal-overlay').classList.add('hidden');
-  editingDate = null;
-  draftRating = 0;
-  clearErrors();
-
+  overlay.classList.add('hidden');
   restoreBackground?.();
-  releaseFocus?.();
+  releaseFocus?.();             // also restores focus to the button that opened us
   restoreBackground = null;
   releaseFocus = null;
 }
 
-function renderStars(): void {
-  byId('stars')
-    .querySelectorAll<HTMLElement>('.star')
-    .forEach((star) => {
-      const value = Number(star.dataset['value']);
-      star.classList.toggle('filled', value <= draftRating);
-      star.setAttribute('aria-checked', String(value === draftRating));
-    });
+function renderStars() {
+  starsEl.querySelectorAll<HTMLElement>('.star').forEach(star => {
+    const value = Number(star.dataset.value);
+    star.classList.toggle('filled', value <= draftRating);
+    star.setAttribute('aria-checked', String(value === draftRating));
+  });
 }
 
-function clearErrors(): void {
-  byId('rating-error').textContent = '';
-  byId('notes-error').textContent = '';
-  byId('tags-error').textContent = '';
-}
-
-function setRating(value: number): void {
-  if (!isRating(value)) return;
-  draftRating = draftRating === value ? 0 : value;
+function chooseRating(value: number): void {
+  draftRating = value as Rating;
   renderStars();
 }
 
-export function initModal(): void {
-  const stars = byId('stars');
-
-  stars.querySelectorAll<HTMLElement>('.star').forEach((star) => {
-    star.addEventListener('click', () => setRating(Number(star.dataset['value'])));
+export function initModal() {
+  starsEl.querySelectorAll<HTMLElement>('.star').forEach(star => {
+    star.addEventListener('click', () => chooseRating(Number(star.dataset.value)));
   });
+  makeRadioGroup(starsEl, { onSelect: chooseRating });      // the same with the keyboard
 
-  // Arrow-key support — without this the rating is mouse-only.
-  makeRadioGroup(stars, (value) => {
-    if (isRating(value)) {
-      draftRating = value;
-      renderStars();
-    }
-  });
-
-  const notes = byId<HTMLTextAreaElement>('notes');
-  notes.addEventListener('input', () => {
-    byId('notes-count').textContent = String(notes.value.length);
-  });
-
-  byId<HTMLFormElement>('edit-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-
-    if (editingDate === null) return;
-
-    const notesValue = notes.value.trim();
-    const tags = parseTags(byId<HTMLInputElement>('tags').value);
-
-    clearErrors();
-    let valid = true;
-
-    if (draftRating < 1) {
-      byId('rating-error').textContent = 'Please choose a rating from 1 to 5 stars.';
-      valid = false;
-    }
-    if (notesValue.length > 280) {
-      byId('notes-error').textContent = 'Notes must be 280 characters or fewer.';
-      valid = false;
-    }
-    if (tags.length > 5) {
-      byId('tags-error').textContent = 'Please use at most 5 tags.';
-      valid = false;
-    } else if (tags.some((tag) => tag.length > 20)) {
-      byId('tags-error').textContent = 'Each tag must be 20 characters or fewer.';
-      valid = false;
-    }
-
-    if (!valid) {
-      showToast('Please fix the errors in the form', 'error');
-      return;
-    }
-
-    updateSaved(editingDate, { rating: draftRating, notes: notesValue, tags });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    updateSaved(editingDate, {                           // notify() → the table redraws
+      rating: draftRating,
+      notes: notesInput.value.trim(),
+      tags: tagsInput.value.split(',').map(t => t.trim()).filter(Boolean),
+    });
     closeModal();
     showToast('Entry updated');
   });
 
   byId('modal-cancel').addEventListener('click', closeModal);
 
-  const overlay = byId('modal-overlay');
-  overlay.addEventListener('click', (event) => {
-    if (event.target === overlay) closeModal();
+  // backdrop click closes (but a click INSIDE the modal must not)
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeModal();
   });
 
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !overlay.classList.contains('hidden')) {
+  // Escape always closes an open dialog
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) {
       closeModal();
     }
   });
